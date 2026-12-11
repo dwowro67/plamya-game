@@ -59,7 +59,8 @@ p{line-height:1.5;max-width:300px;font-size:14px;margin-top:10px;color:#e0c49a}
 .rule-card h1{font-family:'DM Serif Display',Georgia,serif;font-size:clamp(25px,8vw,36px);font-weight:400;line-height:1.05;letter-spacing:.04em;color:#ffe8b0}
 .rule-card p{max-width:none;margin:14px 0 0;color:#f0c994;font-size:14px;line-height:1.5}
 .rule-card strong{color:#ff9b39}
-textarea#anonText{width:100%;min-height:74px;resize:none;border:1px solid rgba(255,180,90,.28);border-radius:12px;padding:11px 12px;background:rgba(20,5,0,.62);color:#ffe8c0;font:500 13px Manrope,sans-serif;outline:none}
+textarea#anonText{width:100%;min-height:74px;resize:none;border:1px solid rgba(255,180,90,.28);border-radius:12px;padding:11px 12px;background:rgba(20,5,0,.62);color:#ffe8c0;font:500 13px Manrope,sans-serif;outline:none;user-select:text;touch-action:auto}
+#anonStatus{min-height:18px;max-width:320px;font-size:11px;line-height:1.35;color:#ffd9a8;text-align:center;opacity:.9}
 textarea#anonText::placeholder{color:#b98c64}
 .photo-slot{width:min(100%,280px);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,184,88,.45);border-radius:14px;background:linear-gradient(145deg,rgba(255,117,17,.16),rgba(20,5,0,.75));box-shadow:0 8px 28px rgba(0,0,0,.4),inset 0 0 35px rgba(255,86,0,.1);overflow:hidden;position:relative}
 .photo-slot img{width:100%;height:100%;object-fit:cover;display:block;border-radius:12px}
@@ -163,7 +164,8 @@ textarea#anonText::placeholder{color:#b98c64}
     <p class="cta">25 декабря - выборы председателя<br>Студенческого совета ВШФ</p>
     <p class="cta" style="font-size:16px">ГОЛОСУЙ ЗА «ПЛАМЯ»</p>
     <p class="cta" style="margin-top:14px;color:#ffb45b">А пока можешь поделиться своей&nbsp;искрой</p>
-    <textarea id="anonText" maxlength="500" placeholder="Напиши анонимное сообщение..."></textarea>
+    <textarea id="anonText" maxlength="1000" placeholder="Напиши анонимное сообщение..." aria-label="Анонимное сообщение"></textarea>
+    <div id="anonStatus" role="status" aria-live="polite"></div>
     <button class="btn" id="sendAnon" type="button" style="margin-top:8px">ОТПРАВИТЬ АНОНИМНО</button>
     <button class="btn btn-ghost" id="toResults" type="button" style="margin-top:4px">К РЕЗУЛЬТАТАМ</button>
   </div>
@@ -186,6 +188,16 @@ textarea#anonText::placeholder{color:#b98c64}
 'use strict';
 const tg=window.Telegram&&window.Telegram.WebApp;
 if(tg){try{tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#0a0300');tg.setBackgroundColor&&tg.setBackgroundColor('#0a0300');tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}
+
+/* Настройки отправки. Оставьте пустыми неиспользуемые каналы.
+   botToken нельзя безопасно хранить в публичном HTML: для продакшена предпочтителен webhook/GAS. */
+const APP_CONFIG=Object.freeze({
+  webhookUrl:'',
+  botToken:'',
+  chatId:'',
+  maxMessageLength:1000,
+  requestTimeoutMs:8000
+});
 
 const $=s=>document.querySelector(s), R=Math.random, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const cv=$('#c'), cx=cv.getContext('2d',{alpha:false});
@@ -252,7 +264,7 @@ function setCollectedCards(count, gridId, phraseId) {
 
 let spX=0,spY=0, ringR=0, ringMax=0, ringActive=false, attempts=0, hits=1, perfects=0, accuracy=0;
 let sparks=[], fx=[], waves=[], embers=[], trail=[], links=[];
-let e=0, spawnT=0, phase2=0; // 0 normal, 1 hold intro, 2 pairs
+let e=0, spawnT=0, phase2=0, s2Done=false; // 0 normal, 1 pressure, 2 final pressure
 let holdTarget=null, holdProg=0;
 let combo=0, comboT=0, bestCombo=0, totalHits=0, shake=0, heat=0, secretDone=false;
 /* memory */
@@ -307,7 +319,7 @@ function placeSpark(){
 function begin(){
   gen++; sparks=[];fx=[];waves=[];links=[];trail=[];nodes=[];seq=[];playerSeq=[];cp=[];
   e=0; attempts=0; hits=0; perfects=0; accuracy=0;
-  combo=0;comboT=0;bestCombo=0;totalHits=0;shake=0;heat=0;secretDone=false;phase2=0;
+  combo=0;comboT=0;bestCombo=0;totalHits=0;shake=0;heat=0;secretDone=false;phase2=0;s2Done=false;
   holdTarget=null;holdProg=0;
   memRound=0;memOk=0;memClean=0;memFailed=new Set();memRoundClean=true;memState='show';memTimer=0;
   charge=0;charging=false;released=false;fa=0;
@@ -336,7 +348,7 @@ function startS2(){
   showRules(2);
 }
 function launchS2(){
-  st='s2'; t=0; e=0; sparks=[]; spawnT=0; phase2=0; combo=0;
+  st='s2'; t=0; e=0; sparks=[]; spawnT=0; phase2=0; combo=0; s2Done=false;
   $('#hud').classList.add('on');
   $('#lab').textContent='ЗАЖГИ ОГОНЬКИ';
   $('#sub').textContent='';
@@ -540,7 +552,7 @@ function onDown(ev){
 }
 
 function hitSpark(s){
-  if(s.hit) return;
+  if(s.hit || s2Done) return;
   s.hit=1; totalHits++;
   let gain=8.5;
   if(s.type==='secret'){ gain=16; secretDone=true; flash(.45,350); say('СЕКРЕТ',900); }
@@ -579,9 +591,13 @@ function onUp(){
 document.addEventListener('pointerdown',onDown,{passive:true});
 document.addEventListener('pointerup',onUp,{passive:true});
 document.addEventListener('pointercancel',onUp,{passive:true});
-document.addEventListener('pointermove',ev=>{ if(ptrDown){ptrX=ev.clientX;ptrY=ev.clientY} },{passive:true});
+function onMove(ev){ if(ptrDown){ptrX=ev.clientX;ptrY=ev.clientY} }
+document.addEventListener('pointermove',onMove,{passive:true});
 
-function bind(id,fn){const el=$(id);if(!el)return;el.addEventListener('click',e=>{e.preventDefault();fn()});el.addEventListener('touchend',e=>{e.preventDefault();fn()},{passive:false})}
+function bind(id,fn){
+  const el=$(id); if(!el)return;
+  el.addEventListener('click',e=>{e.preventDefault();if(!el.disabled)fn(e)});
+}
 bind('#go',()=>{flash(.7,340);begin()});
 bind('#startRound',()=>{flash(.28,220);launchRound()});
 bind('#openMsg',()=>{hideOv();st='letter';$('#letterScreen').classList.add('on')});
@@ -601,22 +617,59 @@ function fillResults(){
   $('#resultScreen').classList.add('on');
 }
 bind('#toResults',fillResults);
-bind('#sendAnon',()=>{
-  const field=$('#anonText'), text=(field.value||'').trim();
-  if(!text){field.focus();return}
+function setAnonStatus(text,kind){
+  const el=$('#anonStatus'); if(!el)return;
+  el.textContent=text||'';
+  el.style.color=kind==='error'?'#ff9c83':kind==='ok'?'#bff0a0':'#ffd9a8';
+}
+function postJson(url,body){
+  const ctl=typeof AbortController==='function'?new AbortController():null;
+  const timer=ctl?setTimeout(()=>ctl.abort(),APP_CONFIG.requestTimeoutMs):null;
+  return fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined}).then(r=>{
+    if(r.type!=='opaque'&&!r.ok)throw new Error('HTTP '+r.status);
+    return r;
+  }).finally(()=>{if(timer)clearTimeout(timer)});
+}
+async function sendAnonymousMessage(text){
+  /* В payload намеренно нет персональных данных отправителя. */
   const payload={type:'anonymous_spark',message:text};
-  if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.sendData){
-    window.Telegram.WebApp.sendData(JSON.stringify(payload));
-    field.value='';
-    say('ОТПРАВЛЕНО',1200);
-  } else {
-    localStorage.setItem('pending-anonymous-spark',JSON.stringify(payload));
-    field.value='';
-    say('ОТКРОЙ В TELEGRAM',1500);
+  if(APP_CONFIG.webhookUrl.trim()){
+    await postJson(APP_CONFIG.webhookUrl.trim(),payload);
+    return 'webhook';
   }
+  if(APP_CONFIG.botToken.trim()&&APP_CONFIG.chatId.trim()){
+    const url='https://api.telegram.org/bot'+encodeURIComponent(APP_CONFIG.botToken.trim())+'/sendMessage';
+    await postJson(url,{chat_id:APP_CONFIG.chatId.trim(),text:'Анонимная искра\n\n'+text});
+    return 'bot';
+  }
+  if(tg&&typeof tg.sendData==='function'){
+    tg.sendData(JSON.stringify(payload));
+    return 'webapp';
+  }
+  const queued=JSON.parse(localStorage.getItem('pending-anonymous-sparks')||'[]');
+  queued.push(payload); localStorage.setItem('pending-anonymous-sparks',JSON.stringify(queued.slice(-20)));
+  return 'local';
+}
+bind('#sendAnon',async()=>{
+  const field=$('#anonText'), button=$('#sendAnon');
+  const text=(field.value||'').trim();
+  if(!text){setAnonStatus('Напиши сообщение перед отправкой.','error');field.focus();return}
+  if(text.length>APP_CONFIG.maxMessageLength){setAnonStatus('Сообщение не должно быть длиннее '+APP_CONFIG.maxMessageLength+' символов.','error');return}
+  button.disabled=true; button.textContent='ОТПРАВЛЯЕТСЯ…'; setAnonStatus('Отправляется…');
+  try{
+    const channel=await sendAnonymousMessage(text);
+    field.value='';
+    setAnonStatus(channel==='local'?'Сохранено локально. Открой приложение в Telegram для отправки.':'Сообщение отправлено.','ok');
+    say(channel==='local'?'СОХРАНЕНО':'ОТПРАВЛЕНО',1200);
+  }catch(err){
+    setAnonStatus('Не удалось отправить. Сообщение сохранено локально.','error');
+    const payload={type:'anonymous_spark',message:text};
+    const queued=JSON.parse(localStorage.getItem('pending-anonymous-sparks')||'[]');
+    queued.push(payload); localStorage.setItem('pending-anonymous-sparks',JSON.stringify(queued.slice(-20)));
+    console.error('Anonymous message error:',err);
+  }finally{button.disabled=false;button.textContent='ОТПРАВИТЬ АНОНИМНО'}
 });
 bind('#again',()=>{flash(.35,280);begin()});
-bind('#again2',()=>{flash(.35,280);begin()});
 bind('#againFromCollection',()=>{flash(.35,280);begin()});
 bind('#finishCollection',()=>{hideOv();st='vote';$('#voteScreen').classList.add('on')});
 
@@ -674,7 +727,7 @@ function update(dt){
     });
     e=Math.max(0,e-dt*(combo>0?0.45:1.15)); // burns faster if chain is broken
     $('#bar').style.width=e+'%';
-    if(e>=100){ $('#bar').style.width='100%'; say('ИМПУЛЬС НАБРАН',1100); later(1200,startS3); }
+    if(e>=100 && !s2Done){ s2Done=true; $('#bar').style.width='100%'; say('ИМПУЛЬС НАБРАН',1100); later(1200,startS3); }
   }
   else if(st==='s3'){
     // decay flashes
