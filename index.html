@@ -604,9 +604,16 @@ bind('#toResults',fillResults);
 bind('#sendAnon',()=>{
   const field=$('#anonText'), text=(field.value||'').trim();
   if(!text){field.focus();return}
-  const payload={type:'anonymous_spark',message:text,createdAt:new Date().toISOString()};
-  if(tg&&tg.sendData){tg.sendData(JSON.stringify(payload));field.value='';say('ОТПРАВЛЕНО',1200)}
-  else {localStorage.setItem('pending-anonymous-spark',JSON.stringify(payload));field.value='';say('ОТКРОЙ В TELEGRAM',1500)}
+  const payload={type:'anonymous_spark',message:text};
+  if(window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.sendData){
+    window.Telegram.WebApp.sendData(JSON.stringify(payload));
+    field.value='';
+    say('ОТПРАВЛЕНО',1200);
+  } else {
+    localStorage.setItem('pending-anonymous-spark',JSON.stringify(payload));
+    field.value='';
+    say('ОТКРОЙ В TELEGRAM',1500);
+  }
 });
 bind('#again',()=>{flash(.35,280);begin()});
 bind('#again2',()=>{flash(.35,280);begin()});
