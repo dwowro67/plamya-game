@@ -192,7 +192,7 @@ if(tg){try{tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#0a0300'
 /* Настройки отправки. Оставьте пустыми неиспользуемые каналы.
    botToken нельзя безопасно хранить в публичном HTML: для продакшена предпочтителен webhook/GAS. */
 const APP_CONFIG=Object.freeze({
-  webhookUrl:'',
+  webhookUrl:'https://dwowrogithubio-production.up.railway.app/anonymous',
   botToken:'',
   chatId:'',
   maxMessageLength:1000,
@@ -282,7 +282,7 @@ function makeEmbers(){
 function say(s,ms){const m=$('#msg');m.textContent=s;m.classList.add('on');clearTimeout(mt);mt=setTimeout(()=>m.classList.remove('on'),ms||1000)}
 function showCombo(n){
   if(n<3)return;
-  const el=$('#combo'); el.textContent=n>=8?'×'+n+'  ВСПЫШКА':n>=5?'×'+n+'  ЦЕПЬ':'×'+n;
+  const el=$('#combo'); el.textContent='×'+n+'  ЦЕПЬ';
   el.classList.add('on'); clearTimeout(ct); ct=setTimeout(()=>el.classList.remove('on'),550);
 }
 function flash(a,ms){const f=$('#flash');f.style.transition='none';f.style.opacity=a??.8;f.offsetWidth;f.style.transition='opacity '+(ms||380)+'ms ease-out';f.style.opacity=0}
@@ -625,8 +625,8 @@ function setAnonStatus(text,kind){
 function postJson(url,body){
   const ctl=typeof AbortController==='function'?new AbortController():null;
   const timer=ctl?setTimeout(()=>ctl.abort(),APP_CONFIG.requestTimeoutMs):null;
-  return fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined}).then(r=>{
-    if(r.type!=='opaque'&&!r.ok)throw new Error('HTTP '+r.status);
+    return fetch(url,{method:'POST',mode:'cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:ctl?ctl.signal:undefined}).then(r=>{
+    if(!r.ok)throw new Error('HTTP '+r.status);
     return r;
   }).finally(()=>{if(timer)clearTimeout(timer)});
 }
